@@ -23,7 +23,7 @@ import {
   type FunctionExpression,
   type MethodDeclaration,
 } from 'ts-morph';
-import type { PropertyInfo } from './schema-generator';
+import type { JsonSchema, PropertyInfo } from './schema-generator';
 
 /** 提取出的工具元数据 */
 export interface ExtractedTool {
@@ -33,6 +33,8 @@ export interface ExtractedTool {
   description: string;
   /** 参数属性列表 */
   properties: PropertyInfo[];
+  /** TypeScript 返回类型推导出的输出 JSON Schema */
+  outputSchema?: JsonSchema;
   /** 是否为只读工具（@readonly 标签） */
   readOnly: boolean;
   /** 人类可读短标题（@title 标签）→ RegisteredTool.title */
@@ -191,6 +193,123 @@ function getPropertyDescription(symbol: MorphSymbol): string | undefined {
   return undefined;
 }
 
+/**
+ * 将 TypeScript 返回类型转换为 JSON Schema。
+ * Promise<T> 会先解包；支持对象、嵌套对象、数组、字面量、联合类型与 Record。
+ * 无法安全描述的 any/unknown/void/平台对象返回 undefined，不伪造契约。
+ */
+function typeToJsonSchema(type: Type, depth = 0, seen = new Set<string>()): JsonSchema | undefined {
+  if (depth > 6 || type.isAny() || type.isUnknown() || type.isVoid() || type.isUndefined() || type.isNever()) {
+    return undefined;
+  }
+
+  // 字面量先于基础类型判断，保留判别联合的精确信息。
+  if (type.isStringLiteral()) return { type: 'string', const: type.getLiteralValue() as string };
+  if (type.isNumberLiteral()) return { type: 'number', const: type.getLiteralValue() as number };
+  if (type.isBooleanLiteral()) return { type: 'boolean', const: type.getText() === 'true' };
+  if (type.isNull()) return { type: 'null' };
+
+  if (type.isUnion()) {
+    const members = type.getUnionTypes().filter(member => !member.isUndefined());
+    if (members.length === 0) return undefined;
+    if (members.length === 1) return typeToJsonSchema(members[0], depth + 1, seen);
+    if (members.every(member => member.isStringLiteral())) {
+      return { type: 'string', enum: members.map(member => member.getLiteralValue() as string) };
+    }
+    if (members.every(member => member.isNumberLiteral())) {
+      return { type: 'number', enum: members.map(member => member.getLiteralValue() as number) };
+    }
+    if (members.every(member => member.isBooleanLiteral())) {
+      return { type: 'boolean', enum: members.map(member => member.getText() === 'true') };
+    }
+    const schemas = members
+      .map(member => typeToJsonSchema(member, depth + 1, new Set(seen)))
+      .filter((schema): schema is JsonSchema => schema !== undefined);
+    return schemas.length > 0 ? { anyOf: schemas } : undefined;
+  }
+
+  if (type.isString()) return { type: 'string' };
+  if (type.isNumber()) return { type: 'number' };
+  if (type.isBoolean()) return { type: 'boolean' };
+
+  if (type.isArray()) {
+    const itemType = type.getArrayElementType();
+    const itemSchema = itemType ? typeToJsonSchema(itemType, depth + 1, new Set(seen)) : undefined;
+    return { type: 'array', ...(itemSchema ? { items: itemSchema } : {}) };
+  }
+
+  if (type.isTuple()) {
+    const itemSchemas = type.getTupleElements()
+      .map(item => typeToJsonSchema(item, depth + 1, new Set(seen)))
+      .filter((schema): schema is JsonSchema => schema !== undefined);
+    return {
+      type: 'array',
+      ...(itemSchemas.length === 1
+        ? { items: itemSchemas[0] }
+        : itemSchemas.length > 1
+          ? { items: { anyOf: itemSchemas } }
+          : {}),
+    };
+  }
+
+  if (!type.isObject()) return undefined;
+
+  const symbolName = type.getSymbol()?.getName();
+  const unsupportedObjects = new Set([
+    'Date', 'RegExp', 'Error', 'Map', 'Set', 'WeakMap', 'WeakSet', 'WeakRef',
+    'URL', 'URLSearchParams', 'Request', 'Response', 'Headers', 'Blob', 'File',
+    'ArrayBuffer', 'DataView', 'Function', 'Promise',
+  ]);
+  if (symbolName && unsupportedObjects.has(symbolName)) return undefined;
+
+  const identity = type.getText();
+  if (seen.has(identity)) return { type: 'object' };
+  const nextSeen = new Set(seen);
+  nextSeen.add(identity);
+
+  const properties: Record<string, JsonSchema> = {};
+  const required: string[] = [];
+  for (const property of type.getProperties()) {
+    const declaration = property.getValueDeclaration() ?? property.getDeclarations()[0];
+    if (!declaration) continue;
+    let propertyType: Type;
+    try {
+      propertyType = property.getTypeAtLocation(declaration);
+    } catch {
+      continue;
+    }
+    if (propertyType.getCallSignatures().length > 0) continue;
+    const propertySchema = typeToJsonSchema(propertyType, depth + 1, new Set(nextSeen));
+    if (!propertySchema) continue;
+    const description = getPropertyDescription(property);
+    if (description) propertySchema.description = description;
+    properties[property.getName()] = propertySchema;
+    if (!property.isOptional()) required.push(property.getName());
+  }
+
+  const schema: JsonSchema = {
+    type: 'object',
+    ...(Object.keys(properties).length > 0 ? { properties } : {}),
+    ...(required.length > 0 ? { required } : {}),
+  };
+  const indexType = type.getStringIndexType();
+  if (indexType) {
+    const additionalProperties = typeToJsonSchema(indexType, depth + 1, nextSeen);
+    schema.additionalProperties = additionalProperties ?? true;
+  }
+  return schema;
+}
+
+/** 解包 Promise<T> 并生成返回值 schema；void/unknown 等不声明输出契约。 */
+function extractOutputSchema(returnType: Type): JsonSchema | undefined {
+  try {
+    const awaited = returnType.getAwaitedType();
+    return typeToJsonSchema(awaited ?? returnType);
+  } catch {
+    return typeToJsonSchema(returnType);
+  }
+}
+
 /** 从一个 Type 提取所有属性信息 */
 export function extractProperties(type: Type, depth: number = 0): PropertyInfo[] {
   const properties: PropertyInfo[] = [];
@@ -328,7 +447,7 @@ function unwrapUseCallback(node: Node): Node {
 function extractFunctionMetadata(
   node: FunctionDeclaration | ArrowFunction | FunctionExpression | Node,
   _sourceFile: SourceFile,
-): JsDocFlags & { properties: PropertyInfo[] } {
+): JsDocFlags & { properties: PropertyInfo[]; outputSchema?: JsonSchema } {
   let flags: JsDocFlags = { description: '', readOnly: false };
   let properties: PropertyInfo[] = [];
 
@@ -349,7 +468,8 @@ function extractFunctionMetadata(
       properties = extractProperties(paramType);
     }
 
-    return { ...flags, properties };
+    const outputSchema = extractOutputSchema(funcDecl.getReturnType());
+    return { ...flags, properties, ...(outputSchema ? { outputSchema } : {}) };
   }
 
   // 场景 2：class 方法声明（class Foo { method(params) { ... } }）
@@ -366,7 +486,8 @@ function extractFunctionMetadata(
       properties = extractProperties(paramType);
     }
 
-    return { ...flags, properties };
+    const outputSchema = extractOutputSchema(methodDecl.getReturnType());
+    return { ...flags, properties, ...(outputSchema ? { outputSchema } : {}) };
   }
 
   // 场景 3：箭头函数或函数表达式（const xxx = async (...) => { ... }）
@@ -408,7 +529,8 @@ function extractFunctionMetadata(
       properties = extractProperties(paramType);
     }
 
-    return { ...flags, properties };
+    const outputSchema = extractOutputSchema(funcNode.getReturnType());
+    return { ...flags, properties, ...(outputSchema ? { outputSchema } : {}) };
   }
 
   return { ...flags, properties };
@@ -497,10 +619,12 @@ function extractToolFromBindingElement(
     }
   }
 
+  const outputSchema = extractOutputSchema(sig.getReturnType());
   return {
     name: toolName,
     description: flags.description,
     properties,
+    ...(outputSchema ? { outputSchema } : {}),
     readOnly: flags.readOnly,
     ...optionalToolFlags(flags),
     sourceFile: relPath,
@@ -615,6 +739,7 @@ function resolveObjectLiteralArg(
       name: toolName,
       description: metadata.description,
       properties: metadata.properties,
+      ...(metadata.outputSchema ? { outputSchema: metadata.outputSchema } : {}),
       readOnly: metadata.readOnly,
       ...optionalToolFlags(metadata),
       sourceFile: relPath,
@@ -754,6 +879,7 @@ function resolveNamespaceImportArg(
       name: exportName,
       description: metadata.description,
       properties: metadata.properties,
+      ...(metadata.outputSchema ? { outputSchema: metadata.outputSchema } : {}),
       readOnly: metadata.readOnly,
       ...optionalToolFlags(metadata),
       sourceFile: relPath,
@@ -910,10 +1036,12 @@ function resolveClassComponentArg(
         properties = extractProperties(paramType);
       }
 
+      const outputSchema = extractOutputSchema(funcNode.getReturnType());
       tools.push({
         name,
         description,
         properties,
+        ...(outputSchema ? { outputSchema } : {}),
         readOnly: flags.readOnly,
         ...optionalToolFlags(flags),
         sourceFile: relPath,

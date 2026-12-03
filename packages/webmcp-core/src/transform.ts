@@ -83,6 +83,7 @@ export function transformCode(
         ...(tool.title ? { title: tool.title } : {}),
         ...(tool.untrustedContent ? { untrustedContent: true } : {}),
         ...(tool.consequential ? { consequential: true } : {}),
+        ...(tool.outputSchema ? { outputSchema: tool.outputSchema } : {}),
       },
     );
     injections.push(injectionCode);
@@ -105,6 +106,7 @@ export function transformCode(
       ...(tool.title ? { title: tool.title } : {}),
       ...(tool.untrustedContent ? { untrustedContent: true } : {}),
       ...(tool.consequential ? { consequential: true } : {}),
+      ...(tool.outputSchema ? { outputSchema: tool.outputSchema } : {}),
     });
   }
   for (const [className, fieldTools] of fieldToolsByClass) {

@@ -182,6 +182,7 @@ function synthesizeDescriptorApiIfMissing(mcToPatch: any): void {
         title: t.name, // relay 会转发 title；缺省回落工具名
         description: t.description ?? '',
         inputSchema: coerceInputSchema(t.inputSchema, t.name) ?? { type: 'object', properties: {} },
+        ...(t.outputSchema && typeof t.outputSchema === 'object' ? { outputSchema: t.outputSchema } : {}),
         window: typeof window !== 'undefined' ? window : undefined,
         origin: currentOrigin(),
       }));
@@ -844,6 +845,7 @@ export function buildToolConfig(
     title: schema.title || name,
     description: schema.description,
     inputSchema: schema.inputSchema,
+    ...(schema.outputSchema ? { outputSchema: schema.outputSchema } : {}),
     execute,
     annotations: {
       readOnlyHint: schema.readOnly ?? false,
@@ -867,6 +869,7 @@ function toDescriptor(record: ActiveToolRecord): WidgetToolDescriptor {
     title: record.config.title || record.name,
     description: record.config.description,
     inputSchema: record.config.inputSchema || { type: 'object', properties: {} },
+    ...(record.config.outputSchema ? { outputSchema: record.config.outputSchema } : {}),
     ...(record.config.annotations ? { annotations: record.config.annotations } : {}),
   };
 }

@@ -81,6 +81,7 @@ export interface WidgetToolDescriptor {
   title: string;
   description: string;
   inputSchema: object;
+  outputSchema?: object;
   annotations?: WebMcpToolAnnotations;
 }
 
@@ -295,11 +296,15 @@ export function toWidgetToolDescriptor(tool: RegisteredTool): WidgetToolDescript
   const inputSchema = coerceInputSchema(tool.inputSchema, tool.name);
   if (!inputSchema) return null;
 
+  const outputSchema = (tool as RegisteredTool & { outputSchema?: unknown }).outputSchema;
   return {
     name: tool.name,
     title: tool.title || tool.name,
     description: tool.description ?? '',
     inputSchema,
+    ...(outputSchema && typeof outputSchema === 'object' && !Array.isArray(outputSchema)
+      ? { outputSchema }
+      : {}),
     ...(tool.annotations ? { annotations: tool.annotations } : {}),
   };
 }

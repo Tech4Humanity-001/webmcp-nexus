@@ -53,6 +53,16 @@ describe('registerGlobalTools', () => {
     expect(spy).not.toHaveBeenCalled();
   });
 
+  it('注册时将 outputSchema 透传给原生 registerTool', () => {
+    const outputSchema = { type: 'object', properties: { count: { type: 'number' } } };
+    const fn = makeToolFn({ description: 'count records', outputSchema });
+    registerGlobalTools({ countRecords: fn });
+    expect(host.registerTool).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'countRecords', outputSchema }),
+      expect.anything(),
+    );
+  });
+
   it('跳过非函数值', () => {
     registerGlobalTools({ notAFunction: 42 } as any);
     expect(host.registerTool).not.toHaveBeenCalled();

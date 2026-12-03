@@ -59,6 +59,28 @@ useWebMcpTools({ searchUser });
     expect(schemaIdx).toBeLessThan(callIdx);
   });
 
+  it('将 TypeScript 返回类型生成的 outputSchema 注入工具', () => {
+    const code = `
+/** 查找订单 */
+async function findOrder(params: { id: string }): Promise<{ id: string; total: number }> {
+  return { id: params.id, total: 10 };
+}
+useWebMcpTools({ findOrder });
+`;
+    const filePath = path.join(tmpDir, 'output-schema-transform.tsx');
+    fs.writeFileSync(filePath, code);
+    const result = transformCode(code, filePath);
+    expect(result.transformed).toBe(true);
+    const match = result.code.match(/findOrder\.__webmcpSchema = ([\s\S]*?);/);
+    expect(match).not.toBeNull();
+    const payload = JSON.parse(match![1]);
+    expect(payload.outputSchema).toEqual({
+      type: 'object',
+      properties: { id: { type: 'string' }, total: { type: 'number' } },
+      required: ['id', 'total'],
+    });
+  });
+
   it('包含 registerGlobalTools 调用 → transformed: true，输出包含 __webmcpSchema', () => {
     // 创建源模块文件
     const moduleContent = `
