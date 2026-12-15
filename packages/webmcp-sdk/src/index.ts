@@ -11,4 +11,5 @@ export type {
   WebMcpToolAnnotations,
   WebMcpToolExecuteOptions,
   WebMcpBuiltinToolsOptions,
+  WebMcpToolConfirmationRequest,
 } from './types';
