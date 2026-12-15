@@ -40,7 +40,7 @@ It exposes only two APIs — `registerGlobalTools` and `useWebMcpTools` — that
 - 🌐 **Cross-browser support** — Chrome 149+ uses the native `document.modelContext` (146–149 are entry-bridged by the polyfill); everywhere else, [`@mcp-b/webmcp-polyfill@5.1.0`](https://www.npmjs.com/package/@mcp-b/webmcp-polyfill) is auto-enabled on first registration (declared as a `dependencies` entry and resolved by your bundler, **not inlined into the published output**), transparent to your code. The SDK installs **non-enumerable** shape-normalization wrappers on the host's `getTools` / `executeTool` to absorb Chrome 155's input-shape change; `Object.keys(document.modelContext)` stays `[]`, preserving the polyfill's "no own enumerable keys" WebIDL fidelity invariant. `registerTool` is never wrapped.
 - 🔁 **HMR-friendly** — change a tool signature during development and its schema re-registers automatically.
 - 🛡️ **Collision-aware** — built-in scope ownership registry: duplicate names produce a warning instead of a crash, and teardown is strictly scoped.
-- 🔧 **Built-in dispatch tool** — `webmcpCallTool` is registered automatically so that clients which ignore `tools/list_changed` can still call tools that appeared mid-session, by name. On a miss it returns the current page's tool directory so the agent can self-correct. See [Built-in Tool](#built-in-tool-webmcpcalltool).
+- 🔧 **Built-in dispatch tool** — `webmcpCallTool` is available as an opt-in dispatcher for clients which ignore `tools/list_changed`. It is disabled by default and requires a host confirmation callback for non-read-only tools. See [Built-in Tool](#built-in-tool-webmcpcalltool).
 - 🤝 **First-class desktop agents** — paired with [`@mcp-b/webmcp-local-relay`](https://www.npmjs.com/package/@mcp-b/webmcp-local-relay), local MCP clients can drive your running web app directly.
 
 ## Why Use It
@@ -156,19 +156,19 @@ function MyDialog() {
 
 ### `configureBuiltinTools(options)`
 
-Toggles the SDK's built-in tools. There is currently one: the global dispatch tool `webmcpCallTool` (enabled by default).
+Toggles the SDK's built-in tools. There is currently one: the global dispatch tool `webmcpCallTool` (disabled by default).
 
 ```ts
 import { configureBuiltinTools } from 'webmcp-nexus-sdk';
 
 // Disable the built-in dispatch tool. Order-independent: if it is already
 // registered, it is deregistered on the spot.
-configureBuiltinTools({ callTool: false });
+configureBuiltinTools({ callTool: true, confirmToolCall: async action => showActionConfirmation(action) });
 ```
 
 ## Built-in Tool: webmcpCallTool
 
-The SDK automatically registers one built-in global tool, `webmcpCallTool`. **You don't write any code for it**: all three entry points — `registerGlobalTools`, `useWebMcpTools`, and `withWebMcpTools` — register it before registering your own tools (idempotent; repeated calls don't re-register).
+The SDK provides an optional built-in global tool, `webmcpCallTool`. It is **disabled by default** and must be explicitly enabled with `configureBuiltinTools({ callTool: true })`.
 
 ### What problem it solves
 
@@ -204,7 +204,7 @@ Skipping step 1 still self-heals: **on a miss, or when `name` is empty, `webmcpC
 
 ### When to turn it off
 
-It is on by default. The usual reason to turn it off: you don't want agents bypassing your client's own tool-confirmation flow to reach destructive tools — when dispatching, the client sees `webmcpCallTool`'s own annotations (all three hints false, i.e. "transparent proxy, execution only"), not the target tool's.
+It is off by default because clients only see the dispatcher's annotations, not the target tool's confirmation requirements. The dispatcher itself is marked consequential. Only tools explicitly marked `readOnlyHint: true` and not marked `consequentialHint: true` run without extra confirmation. All other tools require an application-provided `confirmToolCall` callback that performs confirmation in the host UI. Without an approving callback, the target tool is not executed.
 
 ```ts
 configureBuiltinTools({ callTool: false });
