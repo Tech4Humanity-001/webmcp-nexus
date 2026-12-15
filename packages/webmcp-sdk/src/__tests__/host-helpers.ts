@@ -166,7 +166,7 @@ export function makeRegisteredTool(
     annotations?: { readOnlyHint?: boolean; consequentialHint?: boolean };
   } = {},
 ): Record<string, unknown> {
-  const { sameDocument = true, annotations = { readOnlyHint: true } } = options;
+  const { sameDocument = true, annotations = { readOnlyHint: true, consequentialHint: false } } = options;
   return {
     name,
     title: name,
