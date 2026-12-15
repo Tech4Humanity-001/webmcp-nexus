@@ -104,7 +104,7 @@ import * as queries from './tools/queries';
 registerGlobalTools(queries);
 ```
 
-构建插件会自动从函数的 TS 类型 + JSDoc 反推 JSON Schema，并通过 `__webmcpSchema` 字段注入到函数对象上；SDK 在运行时读取该字段向 `document.modelContext` 完成注册。
+构建插件会自动从函数参数类型和返回类型 + JSDoc 分别反推 `inputSchema` / `outputSchema`，并通过 `__webmcpSchema` 字段注入到函数对象上；SDK 在运行时读取并将两种 schema 传递给 `document.modelContext.registerTool()`。Chrome 159+ 原生识别 `outputSchema`，旧版宿主可能忽略它。该字段描述预期返回结构，不自动验证运行结果；执行时验证应由调用方的 policy / harness 完成。
 
 ### 3. 路由级 / 组件级注册
 

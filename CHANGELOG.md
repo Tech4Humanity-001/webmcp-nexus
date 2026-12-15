@@ -12,6 +12,19 @@ git tag 使用 `v` 前缀（`v1.0.0`），两者有意区分。
 `scripts/changelog.mjs` 不会覆盖；`<!-- auto:start -->` 与 `<!-- auto:end -->`
 之间的内容由脚本从 git log 自动生成。
 
+## Unreleased
+
+### 新增
+
+- **从 TypeScript 返回类型生成 WebMCP `outputSchema`**：构建期解包 `Promise<T>`，推导嵌套对象、数组、基础类型、字面量联合与判别联合；将输出 schema 注入 `__webmcpSchema`，并由 SDK 透传给 `document.modelContext.registerTool()`。`void` / `unknown` / 无法安全描述的平台对象不生成 schema。
+- `WebMcpToolSchema`、`WebMcpToolConfig` 与 widget tool descriptor 增加可选 `outputSchema` 字段。
+- 增加输出 schema 推导、注入、注册透传与 descriptor 透传测试。
+
+### 兼容性
+
+- Chrome 159+ 原生识别 `outputSchema`；旧版浏览器 / polyfill 可能忽略该字段，不影响现有 inputSchema 注册。
+- `outputSchema` 是协议元数据，不替代执行时输出验证；调用方仍需由策略 / harness 验证实际结果。
+
 ## 1.1.1 - 2026-10-13
 
 <!-- manual:start -->

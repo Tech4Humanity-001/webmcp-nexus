@@ -96,6 +96,75 @@ useWebMcpTools({ getCurrentTime });
   });
 });
 
+describe('extractToolsFromFile — outputSchema 推导', () => {
+  it('从 Promise 对象返回类型推导嵌套对象、数组与可选字段', () => {
+    const fileContent = `
+/** 搜索用户 */
+async function searchUsers(params: { query: string }): Promise<{
+  results: Array<{ id: string; name: string }>;
+  total: number;
+  nextCursor?: string;
+}> {
+  return { results: [{ id: 'u1', name: 'Ada' }], total: 1 };
+}
+useWebMcpTools({ searchUsers });
+`;
+    const filePath = path.join(tmpDir, 'output-schema-object.tsx');
+    fs.writeFileSync(filePath, fileContent);
+    const result = extractToolsFromFile(fileContent, filePath);
+    expect(result?.tools[0].outputSchema).toEqual({
+      type: 'object',
+      properties: {
+        results: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: { id: { type: 'string' }, name: { type: 'string' } },
+            required: ['id', 'name'],
+          },
+        },
+        total: { type: 'number' },
+        nextCursor: { type: 'string' },
+      },
+      required: ['results', 'total'],
+    });
+  });
+
+  it('从判别联合返回类型推导 anyOf 与字面量 const', () => {
+    const fileContent = `
+/** 更新用户 */
+async function updateUser(params: { id: string }): Promise<
+  | { ok: true; value: string }
+  | { ok: false; error: string }
+> {
+  return { ok: true, value: 'updated' };
+}
+useWebMcpTools({ updateUser });
+`;
+    const filePath = path.join(tmpDir, 'output-schema-union.tsx');
+    fs.writeFileSync(filePath, fileContent);
+    const result = extractToolsFromFile(fileContent, filePath);
+    expect(result?.tools[0].outputSchema).toEqual({
+      anyOf: [
+        { type: 'object', properties: { ok: { type: 'boolean', const: true }, value: { type: 'string' } }, required: ['ok', 'value'] },
+        { type: 'object', properties: { ok: { type: 'boolean', const: false }, error: { type: 'string' } }, required: ['ok', 'error'] },
+      ],
+    });
+  });
+
+  it('void / unknown 返回类型不生成误导性 outputSchema', () => {
+    const fileContent = `
+/** No result */
+async function noResult(params: { id: string }): Promise<void> {}
+useWebMcpTools({ noResult });
+`;
+    const filePath = path.join(tmpDir, 'output-schema-void.tsx');
+    fs.writeFileSync(filePath, fileContent);
+    const result = extractToolsFromFile(fileContent, filePath);
+    expect(result?.tools[0].outputSchema).toBeUndefined();
+  });
+});
+
 describe('extractToolsFromFile — namespace import 参数', () => {
   it('从 import * as api + registerGlobalTools(api) 提取工具', () => {
     // 创建源模块文件

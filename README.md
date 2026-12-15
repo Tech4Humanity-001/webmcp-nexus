@@ -56,7 +56,7 @@
 | 维度       | 业内常见做法                         | WebMCP Nexus                                                                                       |
 | ---------- | ------------------------------------ | -------------------------------------------------------------------------------------------------- |
 | API 表面   | 装饰器 / 包装函数 / 显式 schema 配置 | **2 个 API** 覆盖全部场景                                                                          |
-| 类型契约   | 手写 JSON Schema 与 TS 类型双源维护  | 构建时基于 `ts-morph` **从 TS 类型反推**，单一事实源                                               |
+| 类型契约   | 手写 JSON Schema 与 TS 类型双源维护  | 构建时基于 `ts-morph` 从参数与返回类型同时反推 input/output schema，单一事实源                     |
 | 函数侵入度 | `defineApi` / `createTool` 等包装    | **零侵入**——函数保持原样，原有调用方完全无感                                                       |
 | 生命周期   | 仅全局注册，需手动管理               | 全局 / 路由 / 组件 **三级作用域**，组件卸载自动注销                                                |
 | 浏览器兼容 | 调用方自行判断 + 兜底                | SDK 内置 polyfill **惰性加载**，Chrome / Firefox / Safari 全覆盖                                   |
@@ -65,7 +65,7 @@
 ## 核心亮点
 
 - 🪶 **极简 API** —— `registerGlobalTools` + `useWebMcpTools`，30 秒看懂、5 分钟接入。
-- 🔬 **构建时类型反推** —— 基于 `ts-morph` 静态分析，函数签名 = JSON Schema，无运行时开销。
+- 🔬 **构建时类型反推** —— 基于 `ts-morph` 静态分析，函数参数生成 `inputSchema`、返回类型生成 `outputSchema`，无运行时开销。
 - 🔁 **HMR 友好** —— 开发阶段修改函数签名，工具 schema 自动重新注册，无需手动刷新。
 - 🧩 **三级作用域** —— 组件级工具随 React 生命周期挂载 / 卸载，杜绝"幽灵工具"污染上下文。
 - 🛡️ **冲突感知** —— 内部 scope ownership registry，多 scope 同名注册时只警告不中断，注销严格隔离。
@@ -168,7 +168,25 @@ import * as queries from './tools/queries';
 registerGlobalTools(queries);
 ```
 
-构建插件会自动从 `searchTasks` 的 TS 类型 + JSDoc 反推出 JSON Schema，并通过 `__webmcpSchema` 字段注入到函数对象上；SDK 在运行时读取该字段向 `document.modelContext` 完成注册。
+构建插件会自动从 `searchTasks` 的参数类型与 `Promise<T>` 返回类型 + JSDoc 分别反推出 `inputSchema` 和 `outputSchema`，并通过 `__webmcpSchema` 字段注入到函数对象上；SDK 在运行时将两者传递给 `document.modelContext.registerTool()`。Chrome 159+ 原生识别 `outputSchema`；旧版宿主可能忽略该字段。`outputSchema` 是工具返回契约描述，不代替执行时校验；需要强制验证时，应由调用方的策略 / harness 执行校验。
+
+### 输入与输出契约
+
+构建插件同时分析函数参数和返回类型。下面的返回类型会生成嵌套 `outputSchema`，不需要手写第二份 JSON Schema：
+
+```ts
+export async function searchUsers(params: { query: string }): Promise<{
+  results: Array<{ id: string; name: string }>;
+  total: number;
+  nextCursor?: string;
+}> {
+  // ...
+}
+```
+
+生成的输出契约包含 `results` 数组元素的对象字段、`total` 数字字段，以及非必填的 `nextCursor`。`Promise<T>` 会自动解包；联合返回类型会生成 `anyOf`，字面量判别值会保留为 `const`。`void` / `unknown` 不会生成误导性的 schema。
+
+注意：`outputSchema` 是供 Agent 理解工具结果的协议元数据。浏览器不会因此自动验证工具实际返回值；执行验证仍由调用方的安全策略负责。
 
 ## 三级注册策略
 
@@ -418,7 +436,7 @@ polyfill 5.x 与原生 Chrome 都会在 `registerTool` / `getTools` / `executeTo
 - `unregisterTool` 已从协议移除 → 注销统一走 `registerTool(tool, { signal })` 的 `AbortSignal`（SDK 内部已完成）。
 - `registerTool` 现为异步且失败不阻断 UI。
 - **工具函数可以声明第二个参数拿执行取消信号**：`async (params, { signal }) => {...}`。现有单参工具零改动。
-- **新增三个 JSDoc 标签**：`@title <文本>`、`@untrusted`、`@consequential`，与既有的 `@readonly` 同构。`__webmcpSchema` 从三字段扩为六字段。
+- **新增三个 JSDoc 标签**：`@title <文本>`、`@untrusted`、`@consequential`，与既有的 `@readonly` 同构。`__webmcpSchema` 现包含 `description`、`inputSchema`、可选 `outputSchema`、`readOnly`，以及三个可选 JSDoc 元数据字段。
 - **构建期新增校验**：工具名不合法时 `pnpm build` 直接报错（而非静默产出不可注册的工具）。
 - relay 的 `embed.js` 跟随 `@latest`（见上方接入步骤），且需与本机 relay server 同策略。
 
@@ -453,7 +471,8 @@ SDK 内部维护 scope ownership registry，记录每个工具名的注册来源
 
 - 泛型（`Record`、`Partial`、`Pick` 等）
 - 映射类型 / 条件类型
-- 超过 3 层的深度嵌套；对象数组中的对象元素 schema
+- 输入参数 schema 仍有已知边界：超过 3 层的深度嵌套、对象数组中的对象元素 schema。
+- 输出 `outputSchema` 当前支持嵌套对象、对象数组、基础类型、字面量联合与判别联合；`any` / `unknown` / `void` 和无法安全描述的平台对象不生成输出契约。
 
 ## 技术栈
 

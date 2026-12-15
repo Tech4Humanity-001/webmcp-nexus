@@ -82,6 +82,14 @@ describe('toWidgetToolDescriptor', () => {
     });
   });
 
+  it('将原生 RegisteredTool 的 outputSchema 透传到 widget 描述符', () => {
+    const outputSchema = { type: 'object', properties: { count: { type: 'number' } } };
+    const descriptor = toWidgetToolDescriptor(
+      makeRegisteredTool({ inputSchema: { type: 'object', properties: {} }, outputSchema } as Partial<RegisteredTool>),
+    );
+    expect(descriptor?.outputSchema).toEqual(outputSchema);
+  });
+
   it('title 为空串时回落工具名（polyfill 恒输出 title: tool.title ?? ""）', () => {
     const descriptor = toWidgetToolDescriptor(makeRegisteredTool({ title: '' }));
     expect(descriptor!.title).toBe('myTool');

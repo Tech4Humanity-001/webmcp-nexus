@@ -4,12 +4,16 @@
  */
 
 export interface JsonSchema {
-  type: string;
+  type?: string;
   description?: string;
   properties?: Record<string, JsonSchema>;
   required?: string[];
   items?: JsonSchema;
-  enum?: string[];
+  enum?: Array<string | number | boolean | null>;
+  const?: string | number | boolean | null;
+  anyOf?: JsonSchema[];
+  oneOf?: JsonSchema[];
+  additionalProperties?: boolean | JsonSchema;
 }
 
 export interface PropertyInfo {
@@ -59,6 +63,7 @@ export function generateSchema(properties: PropertyInfo[], description?: string)
 export interface WebMcpSchemaPayload {
   description: string;
   inputSchema: JsonSchema;
+  outputSchema?: JsonSchema;
   readOnly: boolean;
   title?: string;
   untrustedContent?: boolean;
@@ -129,6 +134,7 @@ function buildSchemaPayload(
   return {
     description: resolveToolDescription(description, toolName, injectionTarget),
     inputSchema,
+    ...(extras?.outputSchema ? { outputSchema: extras.outputSchema } : {}),
     readOnly,
     ...(title ? { title } : {}),
     ...(extras?.untrustedContent ? { untrustedContent: true } : {}),
@@ -141,6 +147,8 @@ export interface ToolSchemaExtras {
   title?: string;
   untrustedContent?: boolean;
   consequential?: boolean;
+  /** Output JSON Schema inferred from the TypeScript return type. */
+  outputSchema?: JsonSchema;
 }
 
 /**

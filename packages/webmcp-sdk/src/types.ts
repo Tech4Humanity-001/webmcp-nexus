@@ -26,6 +26,8 @@ export interface WebMcpToolSchema {
     properties: Record<string, unknown>;
     required?: string[];
   };
+  /** 输出 JSON Schema（由 TypeScript 返回类型推导；Chrome 159+ 原生识别） */
+  outputSchema?: object;
   /** 是否为只读工具（来自 @readonly JSDoc 标签）→ annotations.readOnlyHint */
   readOnly?: boolean;
   /** 人类可读的短标题（来自 @title JSDoc 标签）→ RegisteredTool.title */
@@ -81,6 +83,7 @@ export interface WebMcpToolConfig {
   title?: string;
   description: string;
   inputSchema?: object;
+  outputSchema?: object;
   execute: (input: Record<string, unknown>, options?: WebMcpToolExecuteOptions) => Promise<unknown>;
   annotations?: WebMcpToolAnnotations;
 }

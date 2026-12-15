@@ -114,13 +114,21 @@ queries.searchTasks.__webmcpSchema = {
     },
     required: ['query'],
   },
+  outputSchema: {
+    type: 'object',
+    properties: {
+      count: { type: 'number' },
+      tasks: { type: 'array', items: { type: 'object' } },
+    },
+    required: ['count', 'tasks'],
+  },
   readOnly: true,
 };
 
 registerGlobalTools(queries);
 ```
 
-> 注入的 schema 含 `description` / `inputSchema` / `readOnly` 三个必选字段，以及 `title` / `untrustedContent` / `consequential` 三个可选字段（分别来自 `@title` / `@untrusted` / `@consequential` JSDoc 标签，仅在有值时写入以避免产物膨胀）。运行时由 [`webmcp-nexus-sdk`](https://www.npmjs.com/package/webmcp-nexus-sdk) 读取并转换为 `document.modelContext.registerTool()` 所需的格式（如 `readOnly` → `annotations.readOnlyHint`、`title` → `RegisteredTool.title`）。
+> 注入的 schema 含 `description` / `inputSchema` / `readOnly` 三个必选字段，以及从 TypeScript 返回类型推导的可选 `outputSchema`；另有 `title` / `untrustedContent` / `consequential` 三个可选字段（分别来自 `@title` / `@untrusted` / `@consequential` JSDoc 标签，仅在有值时写入以避免产物膨胀）。`Promise<T>` 会解包；支持嵌套对象、数组、字面量与联合类型。`any` / `unknown` / `void` 等不生成输出 schema。`outputSchema` 是协议描述，不代替调用方执行时校验。运行时由 [`webmcp-nexus-sdk`](https://www.npmjs.com/package/webmcp-nexus-sdk) 读取并转换为 `document.modelContext.registerTool()` 所需的格式（如 `readOnly` → `annotations.readOnlyHint`、`title` → `RegisteredTool.title`）。
 >
 > 本包还在**构建期**做两项校验左移（polyfill 5.x / Chrome 的硬性要求，2.x 不校验）：工具名不匹配 `^[A-Za-z0-9_.-]{1,128}$` 时直接报错；`description` 为空时兜底为工具名并告警。这样"产物即合法"，不会到运行时才发现工具根本没注册。
 

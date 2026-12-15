@@ -122,6 +122,20 @@ describe('generateSchemaInjectionCode', () => {
     expect(codeNotReadOnly).toContain('"readOnly": false');
   });
 
+  it('将 outputSchema 注入工具元数据', () => {
+    const outputSchema = {
+      type: 'object',
+      properties: { count: { type: 'number' } },
+      required: ['count'],
+    };
+    const code = generateSchemaInjectionCode('searchFn', 'Search', [], false, {
+      toolName: 'searchFn',
+      outputSchema,
+    });
+    const jsonStr = code.replace(/^[^=]+=\s*/, '').replace(/;\s*$/, '');
+    expect(JSON.parse(jsonStr).outputSchema).toEqual(outputSchema);
+  });
+
   it('生成的 JSON 可以被解析', () => {
     const props: PropertyInfo[] = [
       { name: 'query', type: 'string', required: true, description: 'search term' },
