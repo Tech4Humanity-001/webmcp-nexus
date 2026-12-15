@@ -321,9 +321,9 @@ Agent 会依次调用 `listTasks` → `setTaskSort` → `setTaskStatus`，并在
 
 | 工具               | 用途                                                                                                                                                                     |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `webmcpCallTool`   | 按名代调当前页的任意工具，解决「客户端不刷新 `tools/list_changed`、调不到会话中途才随路由出现的工具」。未命中时返回当前页工具目录，Agent 可自我纠正。默认开启，可关闭。 |
+| `webmcpCallTool`   | 按名代调当前页的任意工具，解决「客户端不刷新 `tools/list_changed`、调不到会话中途才随路由出现的工具」。未命中时返回当前页工具目录，Agent 可自我纠正。默认关闭，显式启用后非只读工具需宿主确认。 |
 
-它随 `registerGlobalTools` / `useWebMcpTools` / `withWebMcpTools` 任一入口自动注册，无需写代码；关闭用 `configureBuiltinTools({ callTool: false })`。完整说明见 [SDK README 的「内置工具」章节](packages/webmcp-sdk/README.md#内置工具webmcpcalltool)。两条使用前提：
+它默认关闭，必须通过 `configureBuiltinTools({ callTool: true })` 显式启用；非只读工具必须通过宿主确认回调。完整说明见 [SDK README 的「内置工具」章节](packages/webmcp-sdk/README.md#内置工具webmcpcalltool)。两条使用前提：
 
 - **它必须已经在客户端的启动快照里才有用**，所以顺序是「起 relay → 打开页面并确认已连上 → 再开（或重开）客户端会话」。页面后开的话，连这个逃生口本身都不在快照里。
 - **`name` 要传页面原始名**，即 `webmcp_list_tools` 返回的 `originalName` 字段，而不是下面「工具名会被 relay 改写」之后的那个名字。
