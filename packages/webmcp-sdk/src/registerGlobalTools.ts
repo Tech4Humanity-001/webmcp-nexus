@@ -16,9 +16,9 @@ import type { WebMcpAnnotatedFn } from './types';
  * 全局注册 WebMCP 工具。应用启动时调用一次。
  * 支持可变参数，兼容 import * as module 批量导入。
  *
- * 同时会注册 SDK 内置的全局代调工具 `webmcpCallTool`（可用 `configureBuiltinTools` 关闭）。
- * 只用 `useWebMcpTools` / `withWebMcpTools` 的应用无需为此调用本函数 —— 那两个入口同样会
- * 自动注册内置工具。
+ * 若应用显式调用 `configureBuiltinTools({ callTool: true })` 启用内置全局代调工具
+ * `webmcpCallTool`，本入口会在用户工具之前注册它。默认关闭。
+ * 只用 `useWebMcpTools` / `withWebMcpTools` 的应用也会遵守同一显式启用开关。
  *
  * @param toolMaps - 一个或多个 Record<string, Function> 对象
  *
