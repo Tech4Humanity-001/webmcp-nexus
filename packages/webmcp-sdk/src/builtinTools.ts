@@ -226,7 +226,7 @@ async function executeCallTool(
     }
   ).annotations;
   const readOnly = annotations?.readOnlyHint === true;
-  const consequential = annotations?.consequentialHint === true;
+  // A missing consequentialHint is not proof of safety: some polyfill versions drop it.\n  // Only an explicit false, paired with readOnlyHint=true, bypasses the host confirmation gate.\n  const consequential = annotations?.consequentialHint !== false;
   if (!readOnly || consequential) {
     if (!confirmToolCall) {
       return errorResult(
