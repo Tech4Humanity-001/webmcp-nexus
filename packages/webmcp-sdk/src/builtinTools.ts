@@ -318,7 +318,7 @@ export function ensureBuiltinTools(): boolean {
 }
 
 /**
- * 开关内置工具。默认全部开启。
+ * 开关内置工具。默认全部关闭；调用方必须显式传入 { callTool: true }。
  *
  * 与调用顺序无关：
  * - 关闭时若已注册，就地反注册（unregisterScopedTool 的 abort 链路会摘掉宿主注册并自行
