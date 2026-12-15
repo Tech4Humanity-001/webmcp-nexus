@@ -37,6 +37,9 @@ function makeTool(
   (fn as unknown as { __webmcpSchema: WebMcpToolSchema }).__webmcpSchema = {
     description: `${name} 的描述`,
     inputSchema: { type: 'object', properties: {} },
+    // These integration fixtures exercise successful dispatch. Mark them explicitly safe;
+    // consequential-tool confirmation is covered by the SDK security unit tests.
+    annotations: { readOnlyHint: true, consequentialHint: false },
     ...schemaOverrides,
   };
   return fn;
