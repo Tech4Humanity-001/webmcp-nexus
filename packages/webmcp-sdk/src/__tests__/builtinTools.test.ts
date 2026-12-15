@@ -178,6 +178,19 @@ describe('webmcpCallTool handler', () => {
     expect(executeTool).not.toHaveBeenCalled();
   });
 
+  it('缺少 consequentialHint 时按未知风险处理，即使标记只读也要求宿主确认', async () => {
+    const tool = makeRegisteredTool('legacyRead', TODO_SCHEMA, {
+      annotations: { readOnlyHint: true },
+    });
+    setup([tool]);
+
+    const result = await callTool({ name: 'legacyRead' });
+
+    expect(isError(result)).toBe(true);
+    expect(textOf(result)).toContain('host confirmation handler is required');
+    expect(executeTool).not.toHaveBeenCalled();
+  });
+
   it('非只读工具只有宿主确认回调明确批准后才执行', async () => {
     const writeTool = makeRegisteredTool('updateProfile', TODO_SCHEMA, {
       annotations: { readOnlyHint: false, consequentialHint: true },
