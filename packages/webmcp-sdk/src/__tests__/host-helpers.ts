@@ -161,14 +161,18 @@ export const SHAPE_SCHEMA_STRING = JSON.stringify(SHAPE_SCHEMA_OBJECT);
 export function makeRegisteredTool(
   name: string,
   inputSchema: object | string,
-  options: { sameDocument?: boolean } = {},
+  options: {
+    sameDocument?: boolean;
+    annotations?: { readOnlyHint?: boolean; consequentialHint?: boolean };
+  } = {},
 ): Record<string, unknown> {
-  const { sameDocument = true } = options;
+  const { sameDocument = true, annotations = { readOnlyHint: true } } = options;
   return {
     name,
     title: name,
     description: `${name} description`,
     inputSchema,
+    annotations,
     // cross-document 用一个不同对象冒充另一个 realm 的 window
     window: sameDocument ? globalThis.window : ({} as unknown as Window),
     origin: 'http://localhost:3000',
