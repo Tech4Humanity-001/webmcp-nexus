@@ -55,7 +55,7 @@ const CALL_TOOL_SCHEMA: WebMcpToolSchema = {
     'unregister tools as the user navigates, and some MCP clients never refresh ' +
     'tools/list_changed, so your list can be stale. Get names from the relay\'s ' +
     'webmcp_list_tools (pass its originalName field) or from the directory this tool ' +
-    'returns on a miss. Only explicitly read-only tools can be dispatched without a host confirmation handler.',
+    'returns on a miss. Only tools explicitly marked read-only and explicitly non-consequential can be dispatched without a host confirmation handler.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -230,7 +230,7 @@ async function executeCallTool(
   if (!readOnly || consequential) {
     if (!confirmToolCall) {
       return errorResult(
-        `Tool "${name}" is not explicitly marked read-only. A host confirmation handler is required before dispatch.`,
+        `Tool "${name}" is not explicitly marked both read-only and non-consequential. A host confirmation handler is required before dispatch.`,
       );
     }
     let confirmed = false;
