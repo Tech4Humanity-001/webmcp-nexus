@@ -39,7 +39,8 @@ function makeTool(
     inputSchema: { type: 'object', properties: {} },
     // These integration fixtures exercise successful dispatch. Mark them explicitly safe;
     // consequential-tool confirmation is covered by the SDK security unit tests.
-    annotations: { readOnlyHint: true, consequentialHint: false },
+    readOnly: true,
+    consequential: false,
     ...schemaOverrides,
   };
   return fn;
