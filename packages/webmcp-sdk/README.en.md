@@ -204,7 +204,7 @@ Skipping step 1 still self-heals: **on a miss, or when `name` is empty, `webmcpC
 
 ### When to turn it off
 
-It is off by default because clients only see the dispatcher's annotations, not the target tool's confirmation requirements. The dispatcher itself is marked consequential. Only tools explicitly marked `readOnlyHint: true` and not marked `consequentialHint: true` run without extra confirmation. All other tools require an application-provided `confirmToolCall` callback that performs confirmation in the host UI. Without an approving callback, the target tool is not executed.
+It is off by default because clients only see the dispatcher's annotations, not the target tool's confirmation requirements. The dispatcher itself is marked consequential. Only tools explicitly marked `readOnlyHint: true` and `consequentialHint: false` run without extra confirmation; a missing consequential annotation is treated as unknown risk. All other tools require an application-provided `confirmToolCall` callback that performs confirmation in the host UI. Without an approving callback, the target tool is not executed.
 
 ```ts
 configureBuiltinTools({ callTool: false });
