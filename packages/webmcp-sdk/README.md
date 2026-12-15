@@ -266,7 +266,7 @@ nexus 建议工具名只用 camelCase（见 [`skill/SKILL.md`](https://github.co
 
 ### 什么时候关掉它
 
-默认关闭。原因是客户端只能看到 `webmcpCallTool` 自身的 annotations，无法继承目标工具的确认要求。Dispatcher 自身标记为 consequential；此外，只有明确标记 `readOnlyHint: true` 且未标记 `consequentialHint: true` 的工具可以无额外确认地执行。其他工具必须由应用传入 `confirmToolCall` 回调，并由应用自己的 UI 完成确认。没有回调或回调未批准时，目标工具不会执行。
+默认关闭。原因是客户端只能看到 `webmcpCallTool` 自身的 annotations，无法继承目标工具的确认要求。Dispatcher 自身标记为 consequential；此外，只有同时明确标记 `readOnlyHint: true` 和 `consequentialHint: false` 的工具可以无额外确认地执行；缺失 consequential 标记也按未知风险处理。其他工具必须由应用传入 `confirmToolCall` 回调，并由应用自己的 UI 完成确认。没有回调或回调未批准时，目标工具不会执行。
 
 ```ts
 configureBuiltinTools({ callTool: false });
