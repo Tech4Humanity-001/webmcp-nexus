@@ -152,6 +152,53 @@ describe('webmcpCallTool handler', () => {
     });
   });
 
+  it('拒绝未标记只读的目标工具，除非宿主提供确认门', async () => {
+    const writeTool = makeRegisteredTool('deleteAccount', TODO_SCHEMA, {
+      annotations: { readOnlyHint: false, consequentialHint: true },
+    });
+    setup([writeTool]);
+
+    const result = await callTool({ name: 'deleteAccount' });
+
+    expect(isError(result)).toBe(true);
+    expect(textOf(result)).toContain('host confirmation handler is required');
+    expect(executeTool).not.toHaveBeenCalled();
+  });
+
+  it('非只读工具只有宿主确认回调明确批准后才执行', async () => {
+    const writeTool = makeRegisteredTool('updateProfile', TODO_SCHEMA, {
+      annotations: { readOnlyHint: false, consequentialHint: true },
+    });
+    setup([writeTool]);
+    const confirmToolCall = vi.fn(async () => true);
+    configureBuiltinTools({ callTool: true, confirmToolCall });
+
+    const result = await callTool({ name: 'updateProfile' });
+
+    expect(confirmToolCall).toHaveBeenCalledWith({
+      name: 'updateProfile',
+      description: 'updateProfile description',
+      consequential: true,
+    });
+    expect(executeTool).toHaveBeenCalledTimes(1);
+    expect(result).toEqual({ ok: true });
+  });
+
+  it('宿主确认回调拒绝时不执行目标工具', async () => {
+    const writeTool = makeRegisteredTool('updateProfile', TODO_SCHEMA, {
+      annotations: { readOnlyHint: false, consequentialHint: true },
+    });
+    setup([writeTool]);
+    const confirmToolCall = vi.fn(async () => false);
+    configureBuiltinTools({ callTool: true, confirmToolCall });
+
+    const result = await callTool({ name: 'updateProfile' });
+
+    expect(isError(result)).toBe(true);
+    expect(textOf(result)).toContain('Host confirmation was not granted');
+    expect(executeTool).not.toHaveBeenCalled();
+  });
+
   describe('失败路径一律转 isError，不向宿主抛异常', () => {
     beforeEach(() => setup());
 
@@ -318,6 +365,15 @@ describe('内置工具的注册与开关', () => {
     teardownHost();
   });
 
+  it('默认关闭，未显式开启时不会注册代调工具', () => {
+    const host = makeObjectEraHost();
+    installFakeHost(host);
+
+    expect(ensureBuiltinTools()).toBe(false);
+    expect(getActiveToolNames()).not.toContain(CALL_TOOL_NAME);
+    expect(builtinRegisterCalls(host)).toHaveLength(0);
+  });
+
   it('ensureBuiltinTools 幂等：首次 true，之后 false，宿主只注册一次', () => {
     const host = makeObjectEraHost();
     // 先翻开关（此时宿主还不在，不会注册），再装宿主手动驱动 ensure
@@ -370,11 +426,11 @@ describe('内置工具的注册与开关', () => {
       required: ['name'],
     });
     expect(Object.keys(config.inputSchema.properties).sort()).toEqual(['arguments', 'name']);
-    // 透明代理：三个 hint 全 false（能不能调是客户端的判断，本工具只管执行）
+    // Dispatcher is itself consequential because it can dispatch other page tools.
     expect(config.annotations).toEqual({
       readOnlyHint: false,
       untrustedContentHint: false,
-      consequentialHint: false,
+      consequentialHint: true,
     });
     expect(config.description.length).toBeGreaterThan(0);
   });
