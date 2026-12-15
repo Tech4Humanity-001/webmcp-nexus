@@ -76,6 +76,36 @@ export interface WebMcpToolAnnotations {
   consequentialHint?: boolean;
 }
 
+/**
+ * SDK 内置工具的开关。目前只有一个内置工具：全局代调工具 `webmcpCallTool`。
+ *
+ * 通过 `configureBuiltinTools()` 设置，与调用顺序无关（关闭时若已注册会就地反注册）。
+ */
+export interface WebMcpToolConfirmationRequest {
+  /** Exact page-side tool name being dispatched. */
+  name: string;
+  /** Human-readable description from the target tool, when available. */
+  description?: string;
+  /** True when the target is consequential or its consequential status is unknown. */
+  consequential: boolean;
+}
+
+/**
+ * SDK 内置工具的开关。全局代调工具默认关闭；启用后，非只读工具必须经过宿主确认回调。
+ */
+export interface WebMcpBuiltinToolsOptions {
+  /** Register the built-in global dispatcher. Disabled by default. */
+  callTool?: boolean;
+  /**
+   * Host-owned confirmation gate for tools that are not explicitly read-only, including
+   * tools marked consequential. Without this callback, only tools with readOnlyHint=true
+   * and consequentialHint=false can be dispatched.
+   */
+  confirmToolCall?: (
+    tool: WebMcpToolConfirmationRequest,
+  ) => boolean | Promise<boolean>;
+}
+
 /** 传递给 document.modelContext.registerTool 的工具配置 */
 export interface WebMcpToolConfig {
   name: string;
