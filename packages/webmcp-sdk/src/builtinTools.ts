@@ -46,6 +46,7 @@ const BUILTIN_OWNER = { scope: BUILTIN_SCOPE, scopeId: BUILTIN_SCOPE_ID };
  * originalName，不是客户端看到的改写名）。
  */
 const CALL_TOOL_SCHEMA: WebMcpToolSchema = {
+  consequential: true,
   title: 'Call a page tool',
   description:
     'Call a WebMCP tool registered on the current page, by name. Provided by ' +
@@ -54,7 +55,7 @@ const CALL_TOOL_SCHEMA: WebMcpToolSchema = {
     'unregister tools as the user navigates, and some MCP clients never refresh ' +
     'tools/list_changed, so your list can be stale. Get names from the relay\'s ' +
     'webmcp_list_tools (pass its originalName field) or from the directory this tool ' +
-    'returns on a miss.',
+    'returns on a miss. Only explicitly read-only tools can be dispatched without a host confirmation handler.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -77,7 +78,8 @@ const CALL_TOOL_SCHEMA: WebMcpToolSchema = {
   },
 };
 
-let callToolEnabled = true;
+let callToolEnabled = false;
+let confirmToolCall: WebMcpBuiltinToolsOptions['confirmToolCall'];
 
 function errorResult(text: string): Record<string, unknown> {
   return { content: [{ type: 'text', text }], isError: true };
@@ -218,6 +220,36 @@ async function executeCallTool(
     );
   }
 
+  const annotations = (
+    target as RegisteredTool & {
+      annotations?: { readOnlyHint?: boolean; consequentialHint?: boolean };
+    }
+  ).annotations;
+  const readOnly = annotations?.readOnlyHint === true;
+  const consequential = annotations?.consequentialHint === true;
+  if (!readOnly || consequential) {
+    if (!confirmToolCall) {
+      return errorResult(
+        `Tool "${name}" is not explicitly marked read-only. A host confirmation handler is required before dispatch.`,
+      );
+    }
+    let confirmed = false;
+    try {
+      confirmed = await confirmToolCall({
+        name,
+        description: typeof target.description === 'string' ? target.description : undefined,
+        consequential,
+      });
+    } catch (error) {
+      return errorResult(
+        `Host confirmation for tool "${name}" failed: ${describeError(error)}`,
+      );
+    }
+    if (!confirmed) {
+      return errorResult(`Host confirmation was not granted for tool "${name}".`);
+    }
+  }
+
   let raw: string | null;
   try {
     // 把 getTools() 拿到的对象**原样**喂回去：polyfill 对 name/description/window/origin
@@ -296,7 +328,8 @@ export function ensureBuiltinTools(): boolean {
  *   webmcpCallTool 永久消失。
  */
 export function configureBuiltinTools(options: WebMcpBuiltinToolsOptions): void {
-  const next = options?.callTool !== false;
+  const next = options?.callTool === true;
+  confirmToolCall = options?.confirmToolCall;
   if (next === callToolEnabled) return;
   callToolEnabled = next;
 
