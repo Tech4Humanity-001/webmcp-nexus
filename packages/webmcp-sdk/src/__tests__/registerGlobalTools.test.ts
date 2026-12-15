@@ -732,12 +732,8 @@ describe('registerGlobalTools 与内置工具', () => {
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('already registered'));
   });
 
-  it('生产默认值：不做任何 configure，内置工具就注册', async () => {
-    // setup.ts 的全局 beforeEach 关掉的是**已加载模块实例**上的开关，所以本文件其余用例
-    // 都得显式开启 —— 代价是 `let callToolEnabled = true` 这个初值本身没有任何用例观察。
-    // 谁把默认值改坏，全仓测试照样全绿，而客户端快照的逃生口会整体消失（那正是这个功能
-    // 存在的全部理由）。这里用 resetModules + 动态 import 取一套全新实例来锁住初值。
-    // 必须放在本文件最后：resetModules 之后的 import 拿到的都是新实例。
+  it('安全默认值：未显式启用时不注册内置工具', async () => {
+    // 用全新模块实例验证真正的生产默认值，不受本文件 beforeEach 的显式 opt-in 影响。
     vi.resetModules();
     const fresh = await import('../registerGlobalTools');
     const freshRegistry = await import('../registry');
@@ -746,7 +742,9 @@ describe('registerGlobalTools 与内置工具', () => {
 
     fresh.registerGlobalTools({ myTool: makeToolFn() });
 
-    expect(freshHost.registerTool.mock.calls.map(c => c[0].name)).toContain(CALL_TOOL_NAME);
-    expect(freshRegistry.getActiveToolNames()).toContain(CALL_TOOL_NAME);
+    const names = freshHost.registerTool.mock.calls.map(c => c[0].name as string);
+    expect(names).toContain('myTool');
+    expect(names).not.toContain(CALL_TOOL_NAME);
+    expect(freshRegistry.getActiveToolNames()).not.toContain(CALL_TOOL_NAME);
   });
 });
