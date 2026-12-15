@@ -84,7 +84,7 @@ export interface WebMcpToolConfirmationRequest {
   name: string;
   /** Human-readable description from the target tool, when available. */
   description?: string;
-  /** True when the target explicitly declares consequentialHint. */
+  /** True when the target is consequential or its consequential status is unknown. */
   consequential: boolean;
 }
 
@@ -97,7 +97,7 @@ export interface WebMcpBuiltinToolsOptions {
   /**
    * Host-owned confirmation gate for tools that are not explicitly read-only, including
    * tools marked consequential. Without this callback, only tools with readOnlyHint=true
-   * and consequentialHint!==true can be dispatched.
+   * and consequentialHint=false can be dispatched.
    */
   confirmToolCall?: (
     tool: WebMcpToolConfirmationRequest,
