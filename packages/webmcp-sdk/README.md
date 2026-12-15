@@ -33,14 +33,14 @@
 
 它只导出三个注册 API —— `registerGlobalTools`、`useWebMcpTools` 和 `withWebMcpTools` —— 即可覆盖**全局**、**路由**、**组件**三种生命周期，让任何普通的 TypeScript 函数无需包装即可被 MCP 客户端（Claude Desktop、Cursor、VS Code 等）直接调用。
 
-SDK 还会自动注册一个内置工具 [`webmcpCallTool`](#内置工具webmcpcalltool)，用来兜住「MCP 客户端不刷新工具列表、调不到会话中途才出现的工具」这个客户端侧缺口。它默认开启，可用 `configureBuiltinTools({ callTool: false })` 关闭。
+SDK 还会自动注册一个内置工具 [`webmcpCallTool`](#内置工具webmcpcalltool)，用来兜住「MCP 客户端不刷新工具列表、调不到会话中途才出现的工具」这个客户端侧缺口。它默认关闭；只有应用显式启用 `configureBuiltinTools({ callTool: true })` 才会注册。
 
 ## 核心特性
 
 - 🪶 **极简 API** —— 仅 3 个函数即可完成所有注册场景。
 - 🧩 **三级作用域** —— 全局工具、路由级工具、组件级工具自动随生命周期挂载 / 注销。
 - 🏛️ **Class 组件支持** —— `withWebMcpTools` HOC 让 class 组件方法与函数组件 Hook 享受同等的自动注册体验。
-- 🔧 **内置代调工具** —— 自动注册 `webmcpCallTool`，让不响应 `tools/list_changed` 的客户端也能按名调到当前页的任意工具；未命中时返回当前页工具目录，Agent 可自我纠正。见[内置工具](#内置工具webmcpcalltool)。
+- 🔧 **内置代调工具** —— 可选注册 `webmcpCallTool`，为不响应 `tools/list_changed` 的客户端提供当前页工具目录与按名调用能力。默认关闭，并对非只读工具强制使用宿主确认回调。见[内置工具](#内置工具webmcpcalltool)。
 - 🌐 **跨浏览器兼容** —— Chrome 149+ 使用原生 `document.modelContext`（146–149 由 polyfill 做入口桥接）；其他环境在首次注册时自动启用 [`@mcp-b/webmcp-polyfill@5.1.0`](https://www.npmjs.com/package/@mcp-b/webmcp-polyfill)（本包声明为 `dependencies`、由你的打包器解析，**未内联进产物**），业务代码完全无感。SDK 会在宿主的 `getTools` / `executeTool` 上装**不可枚举**的形态归一包装以吸收 Chrome 155 的入参变更，`Object.keys(document.modelContext)` 仍为 `[]`，polyfill 的「实例无 own enumerable keys」WebIDL 保真不变量保持；`registerTool` 一律不包装。
 - 🔁 **HMR 友好** —— 开发阶段修改函数签名后，工具 schema 会自动重新注册。
 - 🛡️ **冲突感知** —— 内置 scope ownership registry，多个 scope 注册同名工具时仅警告不阻断，注销严格隔离。
@@ -214,18 +214,23 @@ export default withWebMcpTools(OrderPanel);
 
 ### `configureBuiltinTools(options)`
 
-开关 SDK 的内置工具。目前只有一个：全局代调工具 `webmcpCallTool`（默认开启）。
+开关 SDK 的内置工具。目前只有一个：全局代调工具 `webmcpCallTool`（默认关闭）。
 
 ```ts
 import { configureBuiltinTools } from 'webmcp-nexus-sdk';
 
-// 关掉内置代调工具。与调用顺序无关：已注册时会就地反注册。
-configureBuiltinTools({ callTool: false });
+// 显式启用；默认关闭。非只读工具必须由应用自己的确认 UI 批准。
+configureBuiltinTools({
+  callTool: true,
+  confirmToolCall: async ({ name, description, consequential }) => {
+    return await showActionConfirmation({ name, description, consequential });
+  },
+});
 ```
 
 ## 内置工具：webmcpCallTool
 
-SDK 会自动注册一个内置全局工具 `webmcpCallTool`，**不需要你写任何代码**：`registerGlobalTools`、`useWebMcpTools`、`withWebMcpTools` 三个入口都会在注册你自己的工具之前先把它注册好（幂等，重复调用不会重复注册）。
+SDK 提供一个可选内置全局工具 `webmcpCallTool`。它**默认关闭**，必须显式调用 `configureBuiltinTools({ callTool: true })` 启用。
 
 ### 它解决什么问题
 
@@ -261,7 +266,7 @@ nexus 建议工具名只用 camelCase（见 [`skill/SKILL.md`](https://github.co
 
 ### 什么时候关掉它
 
-默认开启。关掉的理由通常是：不想让 Agent 绕开客户端自己的工具确认流程去调破坏性工具——代调时客户端看到的是 `webmcpCallTool` 自己的 annotations（三个 hint 全 false，即"透明代理，只管执行"），而不是目标工具的。
+默认关闭。原因是客户端只能看到 `webmcpCallTool` 自身的 annotations，无法继承目标工具的确认要求。Dispatcher 自身标记为 consequential；此外，只有明确标记 `readOnlyHint: true` 且未标记 `consequentialHint: true` 的工具可以无额外确认地执行。其他工具必须由应用传入 `confirmToolCall` 回调，并由应用自己的 UI 完成确认。没有回调或回调未批准时，目标工具不会执行。
 
 ```ts
 configureBuiltinTools({ callTool: false });
