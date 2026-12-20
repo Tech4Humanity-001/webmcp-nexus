@@ -344,7 +344,9 @@ describe('execute 第二参（执行取消信号）', () => {
 
 describe('内置代调工具 webmcpCallTool（真实 polyfill 端到端）', () => {
   beforeEach(() => {
-    configureBuiltinTools({ callTool: true });
+    // The real 5.1.0 polyfill drops consequentialHint. Require an explicit host
+    // confirmation in this integration suite rather than weakening the dispatcher gate.
+    configureBuiltinTools({ callTool: true, confirmToolCall: async () => true });
   });
 
   interface DispatchResult {
